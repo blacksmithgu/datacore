@@ -12,25 +12,53 @@ export interface Cached<T> {
 
 /** Simpler wrapper for a file-backed cache for arbitrary metadata. */
 export class LocalStorageCache {
+    /** Prefix of every IndexedDB database the Datacore cache creates. */
+    private static readonly DB_PREFIX = "datacore/cache/";
+
     public persister: LocalForage;
 
     public constructor(public appId: string, public version: string) {
-        this.persister = localforage.createInstance({
-            name: "datacore/cache/" + appId,
+        this.persister = this.open();
+    }
+
+    /** Open (creating if needed) the cache database for this vault. */
+    private open(): LocalForage {
+        return localforage.createInstance({
+            name: LocalStorageCache.DB_PREFIX + this.appId,
             driver: [localforage.INDEXEDDB],
             description: "Cache metadata about files and sections in the datacore index.",
         });
     }
 
-    /** Drop the entire cache instance and re-create a new fresh instance. */
-    public async recreate() {
-        await localforage.dropInstance({ name: "datacore/cache/" + this.appId });
+    /** Drop every cache, awaiting only this vault's. */
+    private async dropAll(): Promise<void> {
+        const own = LocalStorageCache.DB_PREFIX + this.appId;
+        await localforage.dropInstance({ name: own }); // must finish before open()
+        this.dropAllExcept(new Set([own])); // also deletes the legacy "primary" cache
+    }
 
-        this.persister = localforage.createInstance({
-            name: "datacore/cache/" + this.appId,
-            driver: [localforage.INDEXEDDB],
-            description: "Cache metadata about files and sections in the datacore index.",
-        });
+    /** Delete every cache not in `skip`, without waiting for the deletions to finish. */
+    private dropAllExcept(skip: Set<string>): void {
+        if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") return;
+
+        indexedDB
+            .databases()
+            .then((dbs) => {
+                for (const { name } of dbs) {
+                    if (!name?.startsWith(LocalStorageCache.DB_PREFIX) || skip.has(name)) continue;
+
+                    const request = indexedDB.deleteDatabase(name);
+                    request.onerror = () =>
+                        console.warn(`Datacore: unable to delete cache database '${name}'.`, request.error);
+                }
+            })
+            .catch((ex) => console.warn("Datacore: unable to list cache databases for cleanup.", ex));
+    }
+
+    /** Drop every cache and re-create this vault's. */
+    public async recreate() {
+        await this.dropAll();
+        this.persister = this.open();
     }
 
     /** Load file metadata by path. */

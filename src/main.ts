@@ -1,7 +1,7 @@
 import { DatacoreApi } from "api/api";
 import { Datacore } from "index/datacore";
 import { DateTime } from "luxon";
-import { App, Plugin, PluginSettingTab, Setting } from "obsidian";
+import { App, Notice, Plugin, PluginSettingTab, Setting } from "obsidian";
 import { DEFAULT_SETTINGS, Settings } from "settings";
 
 /** @internal Reactive data engine for your Obsidian.md vault. */
@@ -48,12 +48,13 @@ export default class DatacorePlugin extends Plugin {
         );
 
         // Useful debug and non-debug commands.
-        // Drops the current index and reindexes all items.
+        // Drops the index and all vaults' caches, and reindexes all items.
         this.addCommand({
             id: "datacore-reindex-vault",
             name: "Reindex entire vault",
             callback: async () => {
-                console.log("Datacore: dropping the datastore and reindexing all items.");
+                console.log("Datacore: dropping the datastore and the caches of all vaults, and reindexing all items.");
+                new Notice("Datacore: clearing the caches of all vaults and reindexing this vault.");
                 await this.core.reindex();
             },
         });
