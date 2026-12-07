@@ -12,25 +12,49 @@ export interface Cached<T> {
 
 /** Simpler wrapper for a file-backed cache for arbitrary metadata. */
 export class LocalStorageCache {
+    /** Prefix of every IndexedDB database the Datacore cache creates. */
+    private static readonly DB_PREFIX = "datacore/cache/";
+
     public persister: LocalForage;
 
     public constructor(public appId: string, public version: string) {
-        this.persister = localforage.createInstance({
-            name: "datacore/cache/" + appId,
+        this.persister = this.open();
+    }
+
+    /** Open (creating if needed) the cache database for this vault. */
+    private open(): LocalForage {
+        return localforage.createInstance({
+            name: LocalStorageCache.DB_PREFIX + this.appId,
             driver: [localforage.INDEXEDDB],
             description: "Cache metadata about files and sections in the datacore index.",
         });
     }
 
-    /** Drop the entire cache instance and re-create a new fresh instance. */
-    public async recreate() {
-        await localforage.dropInstance({ name: "datacore/cache/" + this.appId });
+    /**
+     * Drop every Datacore cache database on this device: the caches of all vaults (including ones that no
+     * longer exist) and the legacy cache that was shared by all vaults. Where the browser cannot list
+     * databases, only this vault's cache and the legacy shared cache are dropped.
+     */
+    private async dropAll(): Promise<void> {
+        const names = new Set([LocalStorageCache.DB_PREFIX + this.appId, LocalStorageCache.DB_PREFIX + "primary"]);
 
-        this.persister = localforage.createInstance({
-            name: "datacore/cache/" + this.appId,
-            driver: [localforage.INDEXEDDB],
-            description: "Cache metadata about files and sections in the datacore index.",
-        });
+        if (typeof indexedDB !== "undefined" && typeof indexedDB.databases === "function") {
+            try {
+                for (const db of await indexedDB.databases()) {
+                    if (db.name?.startsWith(LocalStorageCache.DB_PREFIX)) names.add(db.name);
+                }
+            } catch (ex) {
+                console.warn("Datacore: unable to list cache databases; dropping only known caches.", ex);
+            }
+        }
+
+        for (const name of names) await localforage.dropInstance({ name });
+    }
+
+    /** Drop every Datacore cache database (see `dropAll`) and re-create a fresh cache for this vault. */
+    public async recreate() {
+        await this.dropAll();
+        this.persister = this.open();
     }
 
     /** Load file metadata by path. */

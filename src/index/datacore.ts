@@ -40,7 +40,9 @@ export class Datacore extends Component {
 
         this.vault = app.vault;
         this.metadataCache = app.metadataCache;
-        this.persister = new LocalStorageCache("primary", version);
+        // Scope the cache per vault: all vaults share the same origin (and thus IndexedDB), so a fixed name
+        // would let vaults read each other's cached metadata for files at the same path.
+        this.persister = new LocalStorageCache(app.appId || "primary", version);
         this.events = new Events();
 
         this.datastore = new Datastore(app.vault, app.metadataCache, settings);
@@ -110,7 +112,10 @@ export class Datacore extends Component {
         this.index();
     }
 
-    /** Clears all current state and caches and reindexes the entire vault from scratch. */
+    /**
+     * Clears all current state and reindexes the entire vault from scratch. Drops the persistent cache of
+     * every vault on this device (and the legacy shared cache); other vaults rebuild theirs on next start.
+     */
     async reindex() {
         this.initialized = false;
         this.datastore.clear();
