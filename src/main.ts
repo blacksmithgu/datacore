@@ -48,7 +48,7 @@ export default class DatacorePlugin extends Plugin {
         );
 
         // Useful debug and non-debug commands.
-        // Drops the current index and the caches of all vaults, and reindexes all items.
+        // Drops the index and all vaults' caches, and reindexes all items.
         this.addCommand({
             id: "datacore-reindex-vault",
             name: "Reindex entire vault",

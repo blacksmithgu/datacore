@@ -112,10 +112,7 @@ export class Datacore extends Component {
         this.index();
     }
 
-    /**
-     * Clears all current state and reindexes the entire vault from scratch. Drops the persistent cache of
-     * every vault on this device (and the legacy shared cache); other vaults rebuild theirs on next start.
-     */
+    /** Clears all state and caches (other vaults' in the background) and reindexes the vault from scratch. */
     async reindex() {
         this.initialized = false;
         this.datastore.clear();

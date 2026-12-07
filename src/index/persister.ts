@@ -30,28 +30,32 @@ export class LocalStorageCache {
         });
     }
 
-    /**
-     * Drop every Datacore cache database on this device: the caches of all vaults (including ones that no
-     * longer exist) and the legacy cache that was shared by all vaults. Where the browser cannot list
-     * databases, only this vault's cache and the legacy shared cache are dropped.
-     */
+    /** Drop every cache, awaiting only this vault's. */
     private async dropAll(): Promise<void> {
-        const names = new Set([LocalStorageCache.DB_PREFIX + this.appId, LocalStorageCache.DB_PREFIX + "primary"]);
-
-        if (typeof indexedDB !== "undefined" && typeof indexedDB.databases === "function") {
-            try {
-                for (const db of await indexedDB.databases()) {
-                    if (db.name?.startsWith(LocalStorageCache.DB_PREFIX)) names.add(db.name);
-                }
-            } catch (ex) {
-                console.warn("Datacore: unable to list cache databases; dropping only known caches.", ex);
-            }
-        }
-
-        for (const name of names) await localforage.dropInstance({ name });
+        const own = LocalStorageCache.DB_PREFIX + this.appId;
+        await localforage.dropInstance({ name: own }); // must finish before open()
+        this.dropAllExcept(new Set([own])); // also deletes the legacy "primary" cache
     }
 
-    /** Drop every Datacore cache database (see `dropAll`) and re-create a fresh cache for this vault. */
+    /** Delete every cache not in `skip`, without waiting for the deletions to finish. */
+    private dropAllExcept(skip: Set<string>): void {
+        if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") return;
+
+        indexedDB
+            .databases()
+            .then((dbs) => {
+                for (const { name } of dbs) {
+                    if (!name?.startsWith(LocalStorageCache.DB_PREFIX) || skip.has(name)) continue;
+
+                    const request = indexedDB.deleteDatabase(name);
+                    request.onerror = () =>
+                        console.warn(`Datacore: unable to delete cache database '${name}'.`, request.error);
+                }
+            })
+            .catch((ex) => console.warn("Datacore: unable to list cache databases for cleanup.", ex));
+    }
+
+    /** Drop every cache and re-create this vault's. */
     public async recreate() {
         await this.dropAll();
         this.persister = this.open();
